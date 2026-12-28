@@ -1,18 +1,25 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-const { connect, disconnect, one } = await import('../src/db.js');
-const { seed } = await import('../src/seed.js');
+process.env.NOTIFY_EMAIL = 'owner@x.co';
+process.env.RESEND_API_KEY = 'k';
+const { connect, disconnect, one, clearSamples } = await import('../src/db.js');
+const { seed } = await import('./samples.js');
 const { createApp } = await import('../src/app.js');
 const { render, chart } = await import('../src/markdown.js');
 
-let server, base;
+import http from 'node:http';
+let server, base, mailbox;
+const mails = [];
 before(async () => {
   await connect({ memory: true });
   await seed();
   await new Promise((r) => { server = createApp().listen(0, r); });
   base = `http://localhost:${server.address().port}`;
+  mailbox = http.createServer((q, r) => { let b = ''; q.on('data', (d) => { b += d; }).on('end', () => { mails.push(JSON.parse(b)); r.end('{}'); }); });
+  await new Promise((r) => mailbox.listen(0, r));
+  process.env.RESEND_URL = `http://localhost:${mailbox.address().port}`;
 });
-after(async () => { server.close(); await disconnect(); });
+after(async () => { server.close(); mailbox.close(); await disconnect(); });
 
 class Client {
   cookie = '';
@@ -36,10 +43,11 @@ test('public pages work and name the publisher', async () => {
   const home = await visitor.req('/');
   assert.equal(home.status, 200);
   assert.match(home.text, /Repair before drilling/);
-  assert.match(home.text, /Published by the Philip Kaloki Campaign/);
+  assert.match(home.text, /href="\/about">Published by Team Makueni</);
+  assert.match((await visitor.req('/about')).text, /Team Makueni, part of the Philip Kaloki Campaign/);
   const post = await visitor.req('/posts/repair-before-drilling-why-water-comes-first');
   assert.match(post.text, /<progress value="26" max="30">/);
-  assert.match(post.text, /Published by the Philip Kaloki Campaign/);
+  assert.match(post.text, /Published by Team Makueni/);
   assert.doesNotMatch((await visitor.req('/?topic=Health')).text.split('id="posts"')[1], /Who gets the money/);
   assert.equal((await visitor.req('/posts/why-do-boreholes-stop-working')).status, 404);
   for (const p of ['/about', '/privacy', '/healthz', '/robots.txt', '/sitemap.xml']) assert.equal((await visitor.req(p)).status, 200, p);
@@ -85,6 +93,11 @@ test('questions and subscribers arrive, bots do not', async () => {
   assert.match(page, /borehole &lt;b&gt;/);
   assert.doesNotMatch(page, /Buy cheap/);
   await visitor.req('/subscribe', { email: 'Reader@x.co' });
+  await visitor.req('/subscribe', { email: 'reader@x.co' });
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(mails.length, 1, 'one alert per new person');
+  assert.deepEqual(mails[0].to, ['owner@x.co']);
+  assert.match(mails[0].text, /reader@x\.co/);
   assert.equal((await visitor.req('/subscribe', { email: 'nope' })).status, 400);
   assert.match((await boss.req('/admin/subscribers.csv')).text, /reader@x\.co/);
   const { token } = await one('SELECT token FROM subscribers');
@@ -139,6 +152,16 @@ test('only real images are stored', async () => {
   const ok = await send(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0]));
   assert.equal(ok.status, 200);
   assert.equal((await fetch(base + (await ok.json()).url)).headers.get('content-type'), 'image/png');
+});
+
+test('clearing samples keeps what people wrote', async () => {
+  const p = await one("SELECT * FROM posts WHERE slug = 'what-is-a-village-cluster'");
+  await boss.post(`/admin/posts/${p.id}`, { ...p, live: '', body: 'Rewritten by us', rev: p.rev, action: 'save' });
+  await clearSamples();
+  const { n } = await one("SELECT count(*)::int AS n FROM posts WHERE edited_name = 'Sample post'");
+  assert.equal(n, 0);
+  assert.equal((await one('SELECT body FROM posts WHERE id = $1', p.id)).body, 'Rewritten by us');
+  assert.equal((await visitor.req('/')).status, 200);
 });
 
 test('signing out ends the session', async () => {

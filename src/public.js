@@ -4,6 +4,7 @@ import { rows, one, getSettings } from './db.js';
 import { html, raw, date } from './html.js';
 import { render, minutes, firstLine } from './markdown.js';
 import { limit, token } from './auth.js';
+import { tellNewSubscriber } from './notify.js';
 
 export const site = Router();
 const PER_PAGE = 12;
@@ -32,7 +33,7 @@ ${config.launched ? '' : raw('<meta name="robots" content="noindex">')}
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-${config.launched ? '' : html`<p class="notice">Test version. These posts are drafts waiting for approval.</p>`}
+${config.launched ? '' : html`<p class="notice">Test version. This blog is not open yet.</p>`}
 <header class="wrap masthead">
 <div class="mast-row">
 <a class="wordmark" href="/">${config.name}</a>
@@ -42,7 +43,7 @@ ${config.launched ? '' : html`<p class="notice">Test version. These posts are dr
 <main id="main">${body}</main>
 <footer>
 <div class="wrap foot">
-<div><div class="foot-name">${config.name}</div><p>${config.tagline} Published by ${config.publisher}.</p></div>
+<div><div class="foot-name">${config.name}</div><p>${config.tagline} <a class="inline" href="/about">Published by ${config.publisher}</a>.</p></div>
 <div><div>Makueni County, Kenya</div>${settings.email && html`<a href="mailto:${settings.email}">${settings.email}</a>`}<a href="/privacy">Privacy</a></div>
 </div>
 </footer>
@@ -108,7 +109,7 @@ ${lead ? html`<section class="wrap front">
 <p>${lead.summary}</p>
 </a>
 ${latest.length > 0 && html`<aside aria-labelledby="latest"><h2 id="latest">Latest</h2><ul>${latest.map((p) => html`<li><div class="topic">${p.topic}</div><a href="/posts/${p.slug}">${p.title}</a><div class="meta">${p.mins} min read</div></li>`)}</ul></aside>`}
-</section>` : html`<section class="wrap front"><div class="lead"><h1>The first post is on its way.</h1><p>Ask a question below and it could be the one we answer first.</p></div></section>`}
+</section>` : html`<section class="wrap front empty"><div class="lead"><h1>The first post is on its way.</h1><p>Ask a question below and it could be the one we answer first.</p></div></section>`}
 ${lead && html`<section class="wrap posts" id="posts">
 <div class="posts-head"><h2>Makueni in numbers</h2>
 <nav aria-label="Topics">${['', ...config.topics].map((t) => html`<a href="${link(t)}"${t === topic && raw(' aria-current="true"')}>${t || 'All'}</a>`)}</nav></div>
@@ -156,7 +157,8 @@ site.post('/subscribe', limit('subscribe', 5, 15), async (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase();
   if (!req.body?.website) {
     if (email.length > 200 || !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email)) return res.status(400).send('Please check the email address and try again.');
-    await rows('INSERT INTO subscribers (email, token) VALUES ($1, $2) ON CONFLICT (email) DO NOTHING', email, token());
+    const added = await one('INSERT INTO subscribers (email, token) VALUES ($1, $2) ON CONFLICT (email) DO NOTHING RETURNING id', email, token());
+    if (added) tellNewSubscriber(email).catch((e) => console.error('Sign-up alert not sent:', e.message)); // the reader doesn't wait for this
   }
   res.redirect(303, '/?sent=subscribe#subscribe');
 });
@@ -176,16 +178,16 @@ site.get('/about', async (req, res) => {
   res.send(layout({ title: 'About', path: '/about', settings, body: plain('About this blog', html`
 <p>${config.name} looks at one question at a time: what residents asked for, what the figures show, and what could change.</p>
 <h2>Who publishes it</h2>
-<p>This blog is published by ${config.publisher}. Where a post says “we support”, it is the campaign speaking.</p>
+<p>This blog is published by ${config.publisher}, ${config.publisherIs}. Where a post says “we support”, it is the campaign speaking.</p>
 <h2>Where the figures come from</h2>
 <p>Every post names its source at the end. If you think a figure is wrong, tell us and we will check it${settings.email && html`: <a href="mailto:${settings.email}">${settings.email}</a>`}.</p>`) }));
 });
 site.get('/privacy', async (req, res) => {
   const settings = await getSettings();
   res.send(layout({ title: 'Privacy', path: '/privacy', settings, body: plain('Privacy', html`
-<p>${config.name} is published by ${config.publisher}, which holds the information described here.</p>
+<p>${config.name} is published by ${config.publisher}, ${config.publisherIs}, which holds the information described here.</p>
 <ul><li><strong>Questions:</strong> we keep what you write, plus the ward and topic if you give them. We don’t ask for your name or phone number.</li>
-<li><strong>Email sign-up:</strong> we keep your address only to send you new posts, until you unsubscribe or ask us to remove it.</li>
+<li><strong>Email sign-up:</strong> we keep your address only to send you new posts, until you unsubscribe or ask us to remove it. The person who runs the list is told by email when you join.</li>
 <li><strong>Cookies:</strong> readers get none. Only the people who run the blog get one, when they sign in.</li></ul>
 ${settings.email && html`<p>To see or remove what we hold about you, write to <a href="mailto:${settings.email}">${settings.email}</a>.</p>`}`) }));
 });

@@ -23,7 +23,5 @@ services:
           property: connectionString
       - key: SSH_KEY_SEED
         generateValue: true
-      - key: SEED_SAMPLES
-        value: "true"
       - key: LAUNCHED
         value: "false"

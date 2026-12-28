@@ -68,11 +68,18 @@ export async function connect({ memory = false } = {}) {
   for (const statement of SCHEMA) await run(statement);
 }
 
+// Removes the sample posts added while testing. Anything a person has rewritten is kept.
+export async function clearSamples() {
+  if (!(await one(`DELETE FROM settings WHERE key = 'seeded' RETURNING key`))) return;
+  const gone = await rows(`DELETE FROM posts WHERE edited_name = 'Sample post' AND edited_by IS NULL RETURNING id`);
+  console.log(`Removed ${gone.length} sample posts.`);
+}
+
 export const rows = async (text, ...values) => (await run(text, values)).rows;
 export const one = async (text, ...values) => (await rows(text, ...values))[0];
 export const disconnect = () => close();
 
-const DEFAULTS = { whatsapp: '', email: '', second_review: 'no' };
+const DEFAULTS = { whatsapp: '', email: '', second_review: 'no', notify_email: process.env.NOTIFY_EMAIL || '' };
 export async function getSettings() {
   const found = await rows('SELECT key, value FROM settings');
   return { ...DEFAULTS, ...Object.fromEntries(found.map((r) => [r.key, r.value])) };

@@ -1,6 +1,6 @@
 # Makueni Explained
 
-A blog about water, farming, markets and health in Makueni County, with an admin side for writing, reviewing and publishing posts. Published by the Philip Kaloki Campaign.
+A blog about water, farming, markets and health in Makueni County, with an admin side for writing, reviewing and publishing posts. Published by Team Makueni, part of the Philip Kaloki Campaign.
 
 Node.js, Express and PostgreSQL. Pages are built on the server, so there is no build step.
 
@@ -20,7 +20,7 @@ Free databases on Render expire after 30 days, so move to a paid database (or an
 
 ```
 npm install
-SEED_SAMPLES=true npm run dev
+npm run dev
 ```
 
 Open http://localhost:3000. Without `DATABASE_URL` it uses a small built-in database in `data/`. Run the tests with `npm test`.
@@ -34,7 +34,9 @@ Open http://localhost:3000. Without `DATABASE_URL` it uses a small built-in data
 | `SSH_KEY_SEED` | A long random secret. The key for reaching a cPanel database is made from it. |
 | `SSH_HOST`, `SSH_PORT`, `SSH_USER`, `SSH_FINGERPRINT` | The cPanel server, and its SHA256 host key fingerprint. |
 | `DB_NAME`, `DB_USER`, `DB_PASSWORD` | The PostgreSQL database on cPanel. |
-| `SEED_SAMPLES` | `true` adds sample posts to an empty database. |
+| `RESEND_API_KEY` | From resend.com. Switches on the email sent when someone subscribes. |
+| `NOTIFY_EMAIL` | Who gets that email, unless changed under **Settings**. |
+| `MAIL_FROM` | Optional sender, once a domain is verified with Resend. |
 | `LAUNCHED` | `true` removes the test notice and lets search engines in. |
 | `SITE_URL` | The blog's own address, once it has a domain. |
 
@@ -56,6 +58,6 @@ The name, topics and publisher line are in `src/config.js`. The WhatsApp number,
 
 ## Before launch
 
-- Have the campaign approve or replace the sample posts.
+- Publish the first posts.
 - Set up email sending if subscribers should get new posts. The blog only collects addresses.
 - Set `SITE_URL` and `LAUNCHED=true`.

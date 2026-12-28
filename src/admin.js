@@ -5,6 +5,7 @@ import { rows, one, getSettings, setSetting, freeSlug } from './db.js';
 import { html, raw, date } from './html.js';
 import { article } from './public.js';
 import { minutes } from './markdown.js';
+import { mailReady } from './notify.js';
 import { limit, token, sha, same, hashPassword, checkPassword, startSession, endSession, requireUser, requireApprover, MIN_PASSWORD } from './auth.js';
 
 export const admin = Router();
@@ -272,7 +273,7 @@ admin.post('/questions/:id/delete', async (req, res) => { await rows('DELETE FRO
 admin.get('/subscribers', async (req, res) => {
   const list = await rows('SELECT id, email, created_at FROM subscribers ORDER BY created_at DESC LIMIT 1000');
   res.send(shell(req, 'Subscribers', 'Subscribers', html`<div class="top"><h1>Subscribers</h1>${list.length > 0 && req.user.role === 'approver' && html`<a class="btn" href="/admin/subscribers.csv">Download list</a>`}</div>${note(req)}
-<p>The blog collects addresses but does not send emails yet. The download includes each person’s unsubscribe link, which every email must carry.</p>
+<p>New sign-ups are listed here. The blog does not send posts to them yet. The download includes each person’s unsubscribe link, which every email must carry.</p>
 ${list.length ? html`<ul class="list">${list.map((s) => html`<li><div class="grow"><div class="q">${s.email}</div><div class="fine">Joined ${date(s.created_at)}</div></div><form method="post" action="/admin/subscribers/${s.id}/delete" data-confirm="Remove this address?">${csrf(req.user)}<button class="btn line">Remove</button></form></li>`)}</ul>` : html`<p class="none">No one has signed up yet.</p>`}`));
 });
 admin.get('/subscribers.csv', requireApprover, async (req, res) => {
@@ -292,6 +293,7 @@ ${link && html`<div class="flash" role="status"><p>Send this link to ${link.name
 <form method="post" action="/admin/settings" class="narrow">${csrf(req.user)}
 <label for="wa">WhatsApp number</label><input id="wa" name="whatsapp" value="${s.whatsapp}" inputmode="tel" maxlength="20"><p class="fine">With country code, such as 254712345678. Leave empty to hide the WhatsApp button.</p>
 <label for="ce">Contact email</label><input id="ce" name="email" type="email" value="${s.email}" maxlength="200"><p class="fine">Shown in the footer.</p>
+<label for="ne">Send new sign-ups to</label><input id="ne" name="notify_email" type="email" value="${s.notify_email}" maxlength="200"><p class="fine">${mailReady() ? 'Gets an email each time someone subscribes. Readers never see it.' : 'Alerts are not switched on yet: RESEND_API_KEY is missing on the server. Sign-ups are still saved under Subscribers.'}</p>
 <label class="tick"><input type="checkbox" name="second_review" value="yes"${s.second_review === 'yes' && raw(' checked')}> A second person must approve every post</label><p class="fine">Turn this on once at least two people have accounts.</p>
 <button class="btn">Save settings</button></form>
 ${team.some((u) => !u.approved) && html`<h2>Waiting to be let in</h2><p>Only let in people you know. Check with them that they registered.</p><ul class="list">${team.filter((u) => !u.approved).map((u) => html`<li><div class="grow"><div class="q">${u.name}</div><div class="fine">${u.email}</div></div>
@@ -312,10 +314,10 @@ const inviteLink = async (id) => {
 };
 admin.get('/settings', async (req, res) => res.send(await settingsPage(req)));
 admin.post('/settings', async (req, res) => {
-  const values = { whatsapp: String(req.body.whatsapp || '').replace(/\D/g, ''), email: cleanEmail(req.body.email), second_review: req.body.second_review === 'yes' ? 'yes' : 'no' };
+  const values = { whatsapp: String(req.body.whatsapp || '').replace(/\D/g, ''), email: cleanEmail(req.body.email), notify_email: cleanEmail(req.body.notify_email), second_review: req.body.second_review === 'yes' ? 'yes' : 'no' };
   const approvers = await one(`SELECT count(*)::int AS n FROM users WHERE password IS NOT NULL AND approved`);
   const error = values.whatsapp && !/^[1-9]\d{8,14}$/.test(values.whatsapp) ? 'Write the WhatsApp number with its country code, such as 254712345678.'
-    : values.email && !validEmail(values.email) ? 'That contact email doesn’t look right.'
+    : (values.email && !validEmail(values.email)) || (values.notify_email && !validEmail(values.notify_email)) ? 'One of the email addresses doesn’t look right.'
       : values.second_review === 'yes' && approvers.n < 2 ? 'Add a second person first, or no post could ever be approved.' : '';
   if (error) return res.status(400).send(await settingsPage(req, { error, values }));
   for (const [k, v] of Object.entries(values)) await setSetting(k, v);

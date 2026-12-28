@@ -1,6 +1,6 @@
-import { one, rows, slugify, setSetting } from './db.js';
+import { one, rows, slugify, setSetting } from '../src/db.js';
 
-/* Sample posts for testing. Every figure comes from the campaign's published agenda
+/* Sample posts, used by the automated tests only. Every figure comes from the campaign's published agenda
    (philipkaloki.com/agenda, read 28 December 2026). The wording is a draft for the campaign to approve. */
 const CIDP = 'Makueni County Integrated Development Plans and the 2023–2027 ward participation record, as published in the Philip Kaloki Campaign’s agenda.';
 const POSTS = [
