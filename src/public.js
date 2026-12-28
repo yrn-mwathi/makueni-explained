@@ -29,7 +29,7 @@ ${config.launched ? '' : raw('<meta name="robots" content="noindex">')}
 <meta name="theme-color" content="#0064f0">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="/site.css?v=${config.version}">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>

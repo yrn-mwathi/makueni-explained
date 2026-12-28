@@ -22,7 +22,7 @@ const note = (req) => NOTES[req.query.done] && html`<p class="flash" role="statu
 
 const head = (title) => html`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
-<title>${title} | ${config.name} admin</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/admin.css"></head>`;
+<title>${title} | ${config.name} admin</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/site.css?v=${config.version}"><link rel="stylesheet" href="/admin.css?v=${config.version}"></head>`;
 
 function shell(req, title, current, body) {
   const items = [['Posts', '/admin'], ['Questions', '/admin/questions'], ['Subscribers', '/admin/subscribers'], ...(req.user.role === 'approver' ? [['Settings', '/admin/settings']] : [])];
@@ -32,7 +32,7 @@ function shell(req, title, current, body) {
 <nav aria-label="Admin">${items.map(([n, h]) => html`<a href="${h}"${n === current && raw(' aria-current="page"')}>${n}${n === 'Settings' && req.user.waiting > 0 && ` (${req.user.waiting})`}</a>`)}</nav>
 <div class="side-foot"><a href="/">View the blog</a><form method="post" action="/admin/logout">${csrf(req.user)}<button class="plain">Sign out</button></form><div class="who">${req.user.name}</div></div></div>
 <main>${body}</main>
-<script src="/admin.js" defer></script>
+<script src="/admin.js?v=${config.version}" defer></script>
 </body></html>`);
 }
 const gate = (title, body) => String(html`${head(title)}<body class="gate"><main><div class="gate-name">${config.name}</div><h1>${title}</h1>${body}</main></body></html>`);
