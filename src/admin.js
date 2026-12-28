@@ -5,7 +5,6 @@ import { rows, one, getSettings, setSetting, freeSlug } from './db.js';
 import { html, raw, date } from './html.js';
 import { article } from './public.js';
 import { minutes } from './markdown.js';
-import { mailReady } from './notify.js';
 import { limit, token, sha, same, hashPassword, checkPassword, startSession, endSession, requireUser, requireApprover, MIN_PASSWORD } from './auth.js';
 
 export const admin = Router();
@@ -293,7 +292,7 @@ ${link && html`<div class="flash" role="status"><p>Send this link to ${link.name
 <form method="post" action="/admin/settings" class="narrow">${csrf(req.user)}
 <label for="wa">WhatsApp number</label><input id="wa" name="whatsapp" value="${s.whatsapp}" inputmode="tel" maxlength="20"><p class="fine">With country code, such as 254712345678. Leave empty to hide the WhatsApp button.</p>
 <label for="ce">Contact email</label><input id="ce" name="email" type="email" value="${s.email}" maxlength="200"><p class="fine">Shown in the footer.</p>
-<label for="ne">Send new sign-ups to</label><input id="ne" name="notify_email" type="email" value="${s.notify_email}" maxlength="200"><p class="fine">${mailReady() ? 'Gets an email each time someone subscribes. Readers never see it.' : 'Alerts are not switched on yet: RESEND_API_KEY is missing on the server. Sign-ups are still saved under Subscribers.'}</p>
+<label for="ne">Send new questions and sign-ups to</label><input id="ne" name="notify_email" type="email" value="${s.notify_email}" maxlength="200"><p class="fine">Gets an email within a few minutes. Readers never see this address. Leave empty to stop the emails.</p>
 <label class="tick"><input type="checkbox" name="second_review" value="yes"${s.second_review === 'yes' && raw(' checked')}> A second person must approve every post</label><p class="fine">Turn this on once at least two people have accounts.</p>
 <button class="btn">Save settings</button></form>
 ${team.some((u) => !u.approved) && html`<h2>Waiting to be let in</h2><p>Only let in people you know. Check with them that they registered.</p><ul class="list">${team.filter((u) => !u.approved).map((u) => html`<li><div class="grow"><div class="q">${u.name}</div><div class="fine">${u.email}</div></div>

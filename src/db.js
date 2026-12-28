@@ -26,6 +26,9 @@ const SCHEMA = [
     answered BOOLEAN NOT NULL DEFAULT false, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
   `CREATE TABLE IF NOT EXISTS subscribers (
     id SERIAL PRIMARY KEY, email TEXT NOT NULL UNIQUE, token TEXT NOT NULL UNIQUE, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  // Filled in by cpanel/notify.py once an email about the row has gone out.
+  `ALTER TABLE questions ADD COLUMN IF NOT EXISTS notified_at TIMESTAMPTZ`,
+  `ALTER TABLE subscribers ADD COLUMN IF NOT EXISTS notified_at TIMESTAMPTZ`,
   `CREATE TABLE IF NOT EXISTS media (
     id TEXT PRIMARY KEY, type TEXT NOT NULL, data BYTEA NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
   `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`
@@ -66,6 +69,8 @@ export async function connect({ memory = false } = {}) {
     close = () => db.close();
   }
   for (const statement of SCHEMA) await run(statement);
+  // The first address comes from the server; after that it belongs to the Settings page.
+  if (env.NOTIFY_EMAIL) await run(`INSERT INTO settings (key, value) VALUES ('notify_email', $1) ON CONFLICT (key) DO NOTHING`, [env.NOTIFY_EMAIL.trim().toLowerCase()]);
 }
 
 // Removes the sample posts added while testing. Anything a person has rewritten is kept.
@@ -79,7 +84,7 @@ export const rows = async (text, ...values) => (await run(text, values)).rows;
 export const one = async (text, ...values) => (await rows(text, ...values))[0];
 export const disconnect = () => close();
 
-const DEFAULTS = { whatsapp: '', email: '', second_review: 'no', notify_email: process.env.NOTIFY_EMAIL || '' };
+const DEFAULTS = { whatsapp: '', email: '', second_review: 'no', notify_email: '' };
 export async function getSettings() {
   const found = await rows('SELECT key, value FROM settings');
   return { ...DEFAULTS, ...Object.fromEntries(found.map((r) => [r.key, r.value])) };

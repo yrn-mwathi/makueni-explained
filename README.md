@@ -34,9 +34,7 @@ Open http://localhost:3000. Without `DATABASE_URL` it uses a small built-in data
 | `SSH_KEY_SEED` | A long random secret. The key for reaching a cPanel database is made from it. |
 | `SSH_HOST`, `SSH_PORT`, `SSH_USER`, `SSH_FINGERPRINT` | The cPanel server, and its SHA256 host key fingerprint. |
 | `DB_NAME`, `DB_USER`, `DB_PASSWORD` | The PostgreSQL database on cPanel. |
-| `RESEND_API_KEY` | From resend.com. Switches on the email sent when someone subscribes. |
-| `NOTIFY_EMAIL` | Who gets that email, unless changed under **Settings**. |
-| `MAIL_FROM` | Optional sender, once a domain is verified with Resend. |
+| `NOTIFY_EMAIL` | Who first gets the emails about new questions and sign-ups. Change it later under **Settings**. |
 | `LAUNCHED` | `true` removes the test notice and lets search engines in. |
 | `SITE_URL` | The blog's own address, once it has a domain. |
 
@@ -48,6 +46,10 @@ Shared hosting only accepts database connections from inside the server, so the 
 2. Set the `SSH_*` and `DB_*` variables above. Once all are set, the blog uses that database instead of `DATABASE_URL`.
 
 The name, topics and publisher line are in `src/config.js`. The WhatsApp number, contact email, second-person review and team are under **Settings** in the admin.
+
+## Emails about new questions and sign-ups
+
+`cpanel/notify.py` runs on cPanel as a scheduled job. It reads what is new straight from the database and sends it with cPanel's own mail server. Run it once with `--setup` to give it the database password, and with `--test` to send a test email.
 
 ## How publishing works
 

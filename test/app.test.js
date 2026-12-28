@@ -1,25 +1,19 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 process.env.NOTIFY_EMAIL = 'owner@x.co';
-process.env.RESEND_API_KEY = 'k';
 const { connect, disconnect, one, clearSamples } = await import('../src/db.js');
 const { seed } = await import('./samples.js');
 const { createApp } = await import('../src/app.js');
 const { render, chart } = await import('../src/markdown.js');
 
-import http from 'node:http';
-let server, base, mailbox;
-const mails = [];
+let server, base;
 before(async () => {
   await connect({ memory: true });
   await seed();
   await new Promise((r) => { server = createApp().listen(0, r); });
   base = `http://localhost:${server.address().port}`;
-  mailbox = http.createServer((q, r) => { let b = ''; q.on('data', (d) => { b += d; }).on('end', () => { mails.push(JSON.parse(b)); r.end('{}'); }); });
-  await new Promise((r) => mailbox.listen(0, r));
-  process.env.RESEND_URL = `http://localhost:${mailbox.address().port}`;
 });
-after(async () => { server.close(); mailbox.close(); await disconnect(); });
+after(async () => { server.close(); await disconnect(); });
 
 class Client {
   cookie = '';
@@ -94,10 +88,8 @@ test('questions and subscribers arrive, bots do not', async () => {
   assert.doesNotMatch(page, /Buy cheap/);
   await visitor.req('/subscribe', { email: 'Reader@x.co' });
   await visitor.req('/subscribe', { email: 'reader@x.co' });
-  await new Promise((r) => setTimeout(r, 300));
-  assert.equal(mails.length, 1, 'one alert per new person');
-  assert.deepEqual(mails[0].to, ['owner@x.co']);
-  assert.match(mails[0].text, /reader@x\.co/);
+  assert.equal((await one('SELECT count(*)::int AS n FROM subscribers')).n, 1);
+  assert.equal((await one("SELECT value FROM settings WHERE key = 'notify_email'")).value, 'owner@x.co');
   assert.equal((await visitor.req('/subscribe', { email: 'nope' })).status, 400);
   assert.match((await boss.req('/admin/subscribers.csv')).text, /reader@x\.co/);
   const { token } = await one('SELECT token FROM subscribers');
