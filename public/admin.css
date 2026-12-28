@@ -1,0 +1,40 @@
+.admin{display:flex;flex-wrap:wrap;min-height:100vh;font-size:17px}
+.side{flex:1 1 220px;background:var(--blue);color:#fff;padding:28px 16px}
+.side-name{padding:0 16px;font:800 28px/1 var(--head);letter-spacing:-.02em}
+.side nav{margin-top:28px}.side nav a{display:block;padding:12px 16px;color:#fff;font-weight:700;text-decoration:none}
+.side nav a:hover{text-decoration:underline}.side nav a[aria-current]{background:#fff;color:var(--blue)}
+.side-foot{margin-top:28px;padding:0 16px}.side-foot a,.plain{display:block;padding:10px 0;color:#fff;font:600 17px var(--text);text-decoration:underline}
+.plain{border:0;background:none;cursor:pointer}.who{padding:10px 0;font-size:15px}
+.side :focus-visible{outline-color:#fff}
+.admin main{flex:999 1 560px;min-width:0;padding:32px clamp(20px,3vw,40px) 56px}
+.admin main h1{font-size:42px}.admin main h2{font-size:25px;margin:40px 0 12px}
+.admin main>p{margin-top:10px;max-width:64ch}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px}
+.back{display:inline-block;padding:6px 0;font-weight:600}
+.tabs{margin-top:24px;border-bottom:1px solid var(--line)}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse}.scroll table{min-width:600px}
+.scroll th,.scroll td{padding:16px 12px 16px 0;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+.scroll thead th{padding-block:12px;font-size:15px;color:var(--grey);border-bottom:2px solid #000}.scroll tbody th{width:48%}.scroll tbody a{color:#000}
+.badge{display:inline-block;padding:3px 10px;font-size:15px;font-weight:700;border:1px solid #6b7684;background:#fff}
+.badge.draft{background:var(--aqua);border-color:var(--aqua)}.badge.review,.badge.approved{color:var(--blue);border-color:var(--blue)}.badge.published{background:var(--blue);border-color:var(--blue);color:#fff}
+.flash,.error{margin:20px 0 0!important;padding:14px 18px;font-weight:600;background:var(--aqua);max-width:none!important}.flash input{margin-top:10px}
+.error{background:#fff;border:2px solid #b00020;color:#b00020}
+.editor{margin-top:28px;display:flex;flex-wrap:wrap;gap:36px}
+.fields{flex:999 1 min(100%,460px);min-width:0;display:flex;flex-direction:column;gap:22px}
+.editor aside{flex:1 1 280px;min-width:0}.editor aside h2:first-child{margin-top:0}
+.big{font-size:21px;font-weight:700}.fine{margin-top:6px}
+.box{border:1px solid #6b7684}.box textarea{border:0;line-height:1.6}.box:focus-within{outline:3px solid #000;outline-offset:2px}.box textarea:focus{outline:0}
+.tools{border-bottom:1px solid var(--line)}.tools:not([hidden]){display:flex;flex-wrap:wrap}
+.tools button{min-height:44px;padding:0 14px;border:0;background:none;color:#000;font:600 16px var(--text);cursor:pointer}.tools button:hover{background:var(--aqua)}
+.checks{list-style:none;margin:0 0 18px;padding:0}.checks li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}.ok{color:var(--blue)}
+.actions{display:flex;flex-direction:column;gap:10px}
+.editor .tile{min-height:160px;margin-bottom:12px}.editor .figure{font-size:76px;min-height:68px}.pv-title{font:700 23px/1.15 var(--head);overflow-wrap:break-word}
+.danger{margin-top:48px;padding-top:24px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:12px}
+.list{list-style:none;margin:0;padding:0}.list li{padding:20px 0;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px 32px}
+.grow{flex:999 1 300px;min-width:0}.q{font-size:20px;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
+.narrow{margin-top:24px;max-width:520px}.narrow label:not(:first-of-type){margin-top:20px}.narrow .btn{margin-top:22px}
+.tick{display:flex;align-items:center;gap:12px}.tick input{width:22px;min-height:22px;flex:none}
+.gate{min-height:100vh;display:grid;place-items:center;background:var(--aqua);padding:24px}
+.gate main{width:min(100%,460px);background:#fff;padding:clamp(24px,6vw,44px)}.gate-name{font:800 22px var(--head);color:var(--blue)}
+.gate h1{font-size:36px;margin-top:20px}.gate p{margin-top:14px}.gate label{margin-top:20px}.gate .btn{margin-top:26px;width:100%}
+@media(max-width:800px){.side{padding:18px 8px 10px}.side nav{margin-top:12px;display:flex;flex-wrap:wrap}.side-foot{margin-top:4px;display:flex;flex-wrap:wrap;align-items:center;gap:0 20px}}
