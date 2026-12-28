@@ -132,6 +132,8 @@ function editor(req, p, settings, error) {
 <div><label for="title">Title</label><input id="title" name="title" value="${p.title}" maxlength="160" required class="big"></div>
 <div class="pair"><div><label for="topic">Topic</label><select id="topic" name="topic">${config.topics.map((t) => html`<option${t === p.topic && raw(' selected')}>${t}</option>`)}</select></div>
 <div><label for="figure">Key figure</label><input id="figure" name="figure" value="${p.figure}" maxlength="12"></div></div>
+<div class="hint" id="poll-hint"${p.topic !== 'Polls' && raw(' hidden')}><strong>Publishing an election poll</strong>
+<p>Kenyan law asks you to say who ran the poll, who paid for it, the dates, how many people were asked, how it was done, the questions as worded, and the margin of error. Election poll results can’t be published on election day or in the five days before it.</p></div>
 <div><label for="caption">What the figure means</label><input id="caption" name="caption" value="${p.caption}" maxlength="140"></div>
 <div><label for="summary">Summary for the home page</label><textarea id="summary" name="summary" rows="2" maxlength="240">${p.summary}</textarea></div>
 <div><label for="body">Post</label><div class="box"><div class="tools" role="group" aria-label="Formatting" hidden>

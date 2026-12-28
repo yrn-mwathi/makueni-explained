@@ -38,3 +38,4 @@
 .gate main{width:min(100%,460px);background:#fff;padding:clamp(24px,6vw,44px)}.gate-name{font:800 22px var(--head);color:var(--blue)}
 .gate h1{font-size:36px;margin-top:20px}.gate p{margin-top:14px}.gate label{margin-top:20px}.gate .btn{margin-top:26px;width:100%}
 @media(max-width:800px){.side{padding:18px 8px 10px}.side nav{margin-top:12px;display:flex;flex-wrap:wrap}.side-foot{margin-top:4px;display:flex;flex-wrap:wrap;align-items:center;gap:0 20px}}
+.hint{padding:16px 18px;background:var(--aqua);font-size:16px}.hint p{margin-top:4px}

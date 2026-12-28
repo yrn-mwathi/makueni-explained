@@ -47,6 +47,14 @@ test('public pages work and name the publisher', async () => {
   for (const p of ['/about', '/privacy', '/healthz', '/robots.txt', '/sitemap.xml']) assert.equal((await visitor.req(p)).status, 200, p);
 });
 
+test('every topic can be opened, even with no posts in it', async () => {
+  for (const t of ['Polls', 'Track record', 'Biography', 'News']) {
+    const page = await visitor.req(`/?${new URLSearchParams({ topic: t })}`);
+    assert.match(page.text, new RegExp(`aria-current="true">${t}<`));
+    assert.match(page.text, new RegExp(`Nothing under ${t} yet`));
+  }
+});
+
 test('unsafe content is cleaned', () => {
   const out = render('<script>x</script><img src=x onerror=alert(1)> [a](javascript:alert(1)) <a href="JaVaScRiPt:1">b</a>');
   assert.doesNotMatch(out, /<script|onerror|href="javascript/i);

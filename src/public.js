@@ -108,13 +108,13 @@ ${lead ? html`<section class="wrap front">
 <p>${lead.summary}</p>
 </a>
 ${latest.length > 0 && html`<aside aria-labelledby="latest"><h2 id="latest">Latest</h2><ul>${latest.map((p) => html`<li><div class="topic">${p.topic}</div><a href="/posts/${p.slug}">${p.title}</a><div class="meta">${p.mins} min read</div></li>`)}</ul></aside>`}
-</section>` : html`<section class="wrap front empty"><div class="lead"><h1>The first post is on its way.</h1><p>Ask a question below and it could be the one we answer first.</p></div></section>`}
-${lead && html`<section class="wrap posts" id="posts">
-<div class="posts-head"><h2>Makueni in numbers</h2>
+</section>` : html`<section class="wrap front"><div class="lead"><h1>The first post is on its way.</h1><p>Ask a question below and it could be the one we answer first.</p></div></section>`}
+<section class="wrap posts" id="posts">
+<div class="posts-head"><h2>${topic || (lead ? 'More posts' : 'Posts')}</h2>
 <nav aria-label="Topics">${['', ...config.topics].map((t) => html`<a href="${link(t)}"${t === topic && raw(' aria-current="true"')}>${t || 'All'}</a>`)}</nav></div>
-${grid.length ? html`<div class="grid">${grid.map(tile)}</div>` : html`<p class="none">No ${topic ? `${topic.toLowerCase()} ` : 'more '}posts yet.</p>`}
+${grid.length ? html`<div class="grid">${grid.map(tile)}</div>` : html`<p class="none">${topic ? `Nothing under ${topic} yet.` : lead ? 'No more posts yet.' : 'New posts will appear here.'}</p>`}
 ${(page > 1 || found.length > PER_PAGE) && html`<nav class="pager" aria-label="Pages">${page > 1 && html`<a href="${link(topic, page - 1)}">Newer posts</a>`}${found.length > PER_PAGE && html`<a href="${link(topic, page + 1)}">Older posts</a>`}</nav>`}
-</section>`}
+</section>
 ${askBlock(settings, req.query.sent)}` }));
 });
 

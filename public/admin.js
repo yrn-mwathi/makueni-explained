@@ -5,6 +5,7 @@ for (const i of document.querySelectorAll('[data-select]')) i.addEventListener('
 const form = $('#editor');
 if (form) {
   for (const k of ['title', 'topic', 'figure', 'caption']) $(`#${k}`).addEventListener('input', (e) => { $(`#pv-${k}`).textContent = e.target.value; });
+  $('#topic').addEventListener('change', (e) => { $('#poll-hint').hidden = e.target.value !== 'Polls'; });
   let dirty = false;
   form.addEventListener('input', () => { dirty = true; });
   form.addEventListener('submit', () => { dirty = false; });

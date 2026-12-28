@@ -88,4 +88,3 @@ progress::-webkit-progress-bar{background:#fff}progress::-webkit-progress-value{
 .next-grid a{display:flex;align-items:center;gap:24px;padding:28px;background:var(--aqua);color:#000;text-decoration:none;font:700 24px/1.15 var(--head)}
 .next-grid a:hover span:last-child{text-decoration:underline}.next-grid .figure{font-size:clamp(44px,6vw,72px);overflow-wrap:normal;white-space:nowrap}
 @media(max-width:600px){body{font-size:17px}.sub .row{flex-wrap:wrap}.sub .btn{width:100%}.figure{font-size:76px}.tile{min-height:0}.ask h2{font-size:34px}.next-grid a{padding:22px;font-size:21px}}
-.front.empty{padding-bottom:72px}

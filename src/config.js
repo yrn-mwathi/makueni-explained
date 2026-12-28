@@ -7,7 +7,7 @@ export const config = {
   publisherIs: 'part of the Philip Kaloki Campaign',
   // Changes with every release, so browsers never pair new pages with old styles.
   version: (env.RENDER_GIT_COMMIT || String(Date.now())).slice(0, 13),
-  topics: ['Water', 'Farming', 'Markets', 'Health', 'Nduani'],
+  topics: ['Water', 'Farming', 'Markets', 'Health', 'Nduani', 'Polls', 'Track record', 'Biography', 'News'],
   production: env.NODE_ENV === 'production',
   port: Number(env.PORT) || 3000,
   siteUrl: (env.SITE_URL || env.RENDER_EXTERNAL_URL || `http://localhost:${env.PORT || 3000}`).replace(/\/$/, ''),
