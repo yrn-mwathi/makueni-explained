@@ -1,6 +1,5 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-process.env.SETUP_CODE = 'test-code';
 const { connect, disconnect, one } = await import('../src/db.js');
 const { seed } = await import('../src/seed.js');
 const { createApp } = await import('../src/app.js');
@@ -52,11 +51,24 @@ test('unsafe content is cleaned', () => {
   assert.match(chart('T<b>\nA<i>: 5/10'), /A&lt;i&gt;/);
 });
 
-test('admin is closed, and setup needs the code and works once', async () => {
+test('admin is closed; the first to register runs it and others wait', async () => {
   assert.equal((await visitor.req('/admin')).to, '/admin/login');
-  assert.equal((await visitor.req('/admin/setup', { code: 'wrong', name: 'A', email: 'a@x.co', password: pw, again: pw })).status, 400);
-  assert.equal((await boss.req('/admin/setup', { code: 'test-code', name: 'Boss', email: 'boss@x.co', password: pw, again: pw })).to, '/admin');
-  assert.equal((await visitor.req('/admin/setup', { code: 'test-code', name: 'B', email: 'b@x.co', password: pw, again: pw })).to, '/admin/login');
+  const reg = (who, email, password = pw) => who.req('/admin/register', { name: 'N', email, password, again: password });
+  assert.equal((await reg(boss, 'boss@x.co', 'short')).status, 400);
+  assert.equal((await reg(boss, 'boss@x.co')).to, '/admin');
+  const second = new Client();
+  assert.equal((await reg(second, 'b@x.co')).status, 200);
+  assert.equal(second.cookie, '');
+  assert.equal((await second.req('/admin/login', { email: 'b@x.co', password: pw })).status, 403, 'waits for approval');
+  await reg(second, 'boss@x.co', 'another long phrase');
+  assert.equal((await second.req('/admin/login', { email: 'boss@x.co', password: 'another long phrase' })).status, 401, 'cannot take over an account');
+  const { id } = await one("SELECT id FROM users WHERE email = 'b@x.co'");
+  assert.match((await boss.req('/admin/settings')).text, /Waiting to be let in/);
+  await boss.post(`/admin/team/${id}/approve`, { role: 'writer' });
+  assert.equal((await second.req('/admin/login', { email: 'b@x.co', password: pw })).to, '/admin');
+  assert.equal((await second.req('/admin/settings')).status, 403);
+  await boss.post(`/admin/team/${id}/delete`, {});
+  assert.equal((await second.req('/admin')).to, '/admin/login');
   assert.equal((await visitor.req('/admin/login', { email: 'boss@x.co', password: 'wrong' })).status, 401);
   assert.equal((await boss.req('/admin')).status, 200);
 });

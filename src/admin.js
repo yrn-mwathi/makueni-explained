@@ -14,7 +14,7 @@ const STATUS = { idea: 'Idea', draft: 'Draft', review: 'In review', approved: 'A
 const FIELDS = { title: 160, topic: 40, figure: 12, caption: 140, summary: 240, body: 60000, source: 400 };
 const NOTES = {
   saved: 'Saved.', sent: 'Sent for review.', approved: 'Approved. It is ready to publish.', back: 'Sent back to draft.',
-  published: 'Published. It is live on the blog.', unpublished: 'Taken off the blog.', deleted: 'Deleted.', removed: 'Removed.'
+  published: 'Published. It is live on the blog.', unpublished: 'Taken off the blog.', deleted: 'Deleted.', letin: 'They can sign in now.', removed: 'Removed.'
 };
 const csrf = (user) => html`<input type="hidden" name="_csrf" value="${user.csrf}">`;
 const note = (req) => NOTES[req.query.done] && html`<p class="flash" role="status">${NOTES[req.query.done]}</p>`;
@@ -28,7 +28,7 @@ function shell(req, title, current, body) {
   return String(html`${head(title)}
 <body class="admin">
 <div class="side"><div class="side-name">${config.name}</div>
-<nav aria-label="Admin">${items.map(([n, h]) => html`<a href="${h}"${n === current && raw(' aria-current="page"')}>${n}</a>`)}</nav>
+<nav aria-label="Admin">${items.map(([n, h]) => html`<a href="${h}"${n === current && raw(' aria-current="page"')}>${n}${n === 'Settings' && req.user.waiting > 0 && ` (${req.user.waiting})`}</a>`)}</nav>
 <div class="side-foot"><a href="/">View the blog</a><form method="post" action="/admin/logout">${csrf(req.user)}<button class="plain">Sign out</button></form><div class="who">${req.user.name}</div></div></div>
 <main>${body}</main>
 <script src="/admin.js" defer></script>
@@ -46,30 +46,34 @@ const badPassword = (b) => String(b.password || '').length < MIN_PASSWORD ? `Use
 const passwordFields = html`<label for="pw">Choose a password</label><input id="pw" name="password" type="password" minlength="${MIN_PASSWORD}" required autocomplete="new-password">
 <label for="pw2">Type it again</label><input id="pw2" name="again" type="password" required autocomplete="new-password">`;
 
-const setupPage = (b = {}, e) => gate('Create the first account', html`${err(e)}<p>This works once. Copy the setup code from the site’s environment settings (SETUP_CODE).</p>
-<form method="post"><label for="code">Setup code</label><input id="code" name="code" required autocomplete="off">
-<label for="name">Your name</label><input id="name" name="name" value="${b.name}" required maxlength="80" autocomplete="name">
-<label for="em">Email</label><input id="em" name="email" type="email" value="${b.email}" required autocomplete="username">${passwordFields}<button class="btn">Create account</button></form>`);
-admin.get('/setup', async (req, res) => (await hasUsers()) ? res.redirect(303, '/admin/login') : res.send(setupPage()));
-admin.post('/setup', limit('setup', 10, 15), async (req, res) => {
-  if (await hasUsers()) return res.redirect(303, '/admin/login');
+const registerPage = (first, b = {}, e) => gate(first ? 'Create the admin account' : 'Register', html`${err(e)}<p>${first ? 'You are the first to register, so this account will run the blog.' : 'An approver has to let you in before you can sign in.'}</p>
+<form method="post" action="/admin/register"><label for="name">Your name</label><input id="name" name="name" value="${b.name}" required maxlength="80" autocomplete="name">
+<label for="em">Email</label><input id="em" name="email" type="email" value="${b.email}" required autocomplete="username">${passwordFields}<button class="btn">Register</button></form>
+${!first && html`<p><a href="/admin/login">Already registered? Sign in</a></p>`}`);
+admin.get('/register', async (req, res) => res.send(registerPage(!(await hasUsers()))));
+admin.get('/setup', (req, res) => res.redirect(303, '/admin/register'));
+admin.post('/register', limit('register', 5, 60), async (req, res) => {
   const b = req.body || {}, email = cleanEmail(b.email), name = String(b.name || '').trim().slice(0, 80);
-  const e = !config.setupCode ? 'SETUP_CODE is not set on the server.' : !same(String(b.code || '').trim(), config.setupCode) ? 'That setup code is not right.'
-    : !name || !validEmail(email) ? 'Please give your name and a valid email.' : badPassword(b);
-  if (e) return res.status(400).send(setupPage({ name, email }, e));
-  // The WHERE clause keeps two simultaneous requests from both creating a first account.
-  const user = await one(`INSERT INTO users (name, email, role, password) SELECT $1, $2, 'approver', $3 WHERE NOT EXISTS (SELECT 1 FROM users) RETURNING id`, name, email, await hashPassword(b.password));
-  if (user) await startSession(res, user.id);
-  res.redirect(303, '/admin');
+  const e = !name || !validEmail(email) ? 'Please give your name and a valid email.' : badPassword(b);
+  if (e) return res.status(400).send(registerPage(!(await hasUsers()), { name, email }, e));
+  const password = await hashPassword(b.password);
+  // Only one request can ever add the "owner" row, so only one person can become the first admin.
+  const first = !(await hasUsers()) && !!(await one(`INSERT INTO settings (key, value) VALUES ('owner', $1) ON CONFLICT (key) DO NOTHING RETURNING key`, email));
+  const user = await one(`INSERT INTO users (name, email, role, password, approved) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (email) DO NOTHING RETURNING id`,
+    name, email, first ? 'approver' : 'writer', password, first);
+  if (first && user) { await startSession(res, user.id); return res.redirect(303, '/admin'); }
+  // Same answer whether or not the email was already registered.
+  res.send(gate('Thank you', html`<p>If this is a new account, an approver has to let you in. After that you can sign in with your email and password.</p><p><a href="/admin/login">Go to sign in</a></p>`));
 });
 
 const loginPage = (email, e) => gate('Sign in', html`${err(e)}<form method="post"><label for="em">Email</label><input id="em" name="email" type="email" value="${email}" required autocomplete="username">
-<label for="pw">Password</label><input id="pw" name="password" type="password" required autocomplete="current-password"><button class="btn">Sign in</button></form>`);
-admin.get('/login', async (req, res) => (await hasUsers()) ? res.send(loginPage()) : res.redirect(303, '/admin/setup'));
+<label for="pw">Password</label><input id="pw" name="password" type="password" required autocomplete="current-password"><button class="btn">Sign in</button></form><p><a href="/admin/register">New here? Register</a></p>`);
+admin.get('/login', async (req, res) => (await hasUsers()) ? res.send(loginPage()) : res.redirect(303, '/admin/register'));
 admin.post('/login', limit('login', 10, 15), async (req, res) => {
   const email = cleanEmail(req.body?.email);
-  const user = await one('SELECT id, password FROM users WHERE email = $1', email);
+  const user = await one('SELECT id, password, approved FROM users WHERE email = $1', email);
   if (!(await checkPassword(String(req.body?.password || '').slice(0, 200), user?.password))) return res.status(401).send(loginPage(email, 'That email and password don’t match.'));
+  if (!user.approved) return res.status(403).send(loginPage(email, 'An approver has not let you in yet.'));
   await startSession(res, user.id);
   res.redirect(303, '/admin');
 });
@@ -282,7 +286,7 @@ admin.post('/subscribers/:id/delete', async (req, res) => { await rows('DELETE F
 admin.use('/settings', requireApprover);
 admin.use('/team', requireApprover);
 async function settingsPage(req, { error, link, values } = {}) {
-  const s = { ...(await getSettings()), ...values }, team = await rows('SELECT id, name, email, role, password IS NOT NULL AS active FROM users ORDER BY id');
+  const s = { ...(await getSettings()), ...values }, team = await rows('SELECT id, name, email, role, password IS NOT NULL AS active, approved FROM users ORDER BY id');
   return shell(req, 'Settings', 'Settings', html`<h1>Settings</h1>${note(req)}${err(error)}
 ${link && html`<div class="flash" role="status"><p>Send this link to ${link.name}. It works once, for 7 days, and lets them set their own password.</p><input readonly value="${link.url}" aria-label="Link to send" data-select></div>`}
 <form method="post" action="/admin/settings" class="narrow">${csrf(req.user)}
@@ -290,7 +294,10 @@ ${link && html`<div class="flash" role="status"><p>Send this link to ${link.name
 <label for="ce">Contact email</label><input id="ce" name="email" type="email" value="${s.email}" maxlength="200"><p class="fine">Shown in the footer.</p>
 <label class="tick"><input type="checkbox" name="second_review" value="yes"${s.second_review === 'yes' && raw(' checked')}> A second person must approve every post</label><p class="fine">Turn this on once at least two people have accounts.</p>
 <button class="btn">Save settings</button></form>
-<h2>Team</h2><ul class="list">${team.map((u) => html`<li><div class="grow"><div class="q">${u.name}</div><div class="fine">${u.email} · ${u.role === 'approver' ? 'Approver' : 'Writer'}${!u.active && ' · Invitation sent'}</div></div>
+${team.some((u) => !u.approved) && html`<h2>Waiting to be let in</h2><p>Only let in people you know. Check with them that they registered.</p><ul class="list">${team.filter((u) => !u.approved).map((u) => html`<li><div class="grow"><div class="q">${u.name}</div><div class="fine">${u.email}</div></div>
+<div class="row"><form method="post" action="/admin/team/${u.id}/approve" class="row">${csrf(req.user)}<button class="btn" name="role" value="writer">Let in as writer</button><button class="btn line" name="role" value="approver">Let in as approver</button></form>
+<form method="post" action="/admin/team/${u.id}/delete" data-confirm="Turn this person away?">${csrf(req.user)}<button class="btn line">Turn away</button></form></div></li>`)}</ul>`}
+<h2>Team</h2><ul class="list">${team.filter((u) => u.approved).map((u) => html`<li><div class="grow"><div class="q">${u.name}</div><div class="fine">${u.email} · ${u.role === 'approver' ? 'Approver' : 'Writer'}${!u.active && ' · Invitation sent'}</div></div>
 <div class="row"><form method="post" action="/admin/team/${u.id}/link">${csrf(req.user)}<button class="btn line">New password link</button></form>
 ${u.id !== req.user.id && html`<form method="post" action="/admin/team/${u.id}/delete" data-confirm="Remove this person? Their posts stay.">${csrf(req.user)}<button class="btn line">Remove</button></form>`}</div></li>`)}</ul>
 <h2>Add someone</h2><form method="post" action="/admin/team" class="narrow">${csrf(req.user)}
@@ -300,13 +307,13 @@ ${u.id !== req.user.id && html`<form method="post" action="/admin/team/${u.id}/d
 }
 const inviteLink = async (id) => {
   const t = token();
-  const u = await one(`UPDATE users SET invite_hash = $2, invite_expires = now() + interval '7 days' WHERE id = $1 RETURNING name`, id, sha(t));
+  const u = await one(`UPDATE users SET invite_hash = $2, invite_expires = now() + interval '7 days' WHERE id = $1 AND approved RETURNING name`, id, sha(t));
   return u && { name: u.name, url: `${config.siteUrl}/admin/invite/${t}` };
 };
 admin.get('/settings', async (req, res) => res.send(await settingsPage(req)));
 admin.post('/settings', async (req, res) => {
   const values = { whatsapp: String(req.body.whatsapp || '').replace(/\D/g, ''), email: cleanEmail(req.body.email), second_review: req.body.second_review === 'yes' ? 'yes' : 'no' };
-  const approvers = await one(`SELECT count(*)::int AS n FROM users WHERE password IS NOT NULL`);
+  const approvers = await one(`SELECT count(*)::int AS n FROM users WHERE password IS NOT NULL AND approved`);
   const error = values.whatsapp && !/^[1-9]\d{8,14}$/.test(values.whatsapp) ? 'Write the WhatsApp number with its country code, such as 254712345678.'
     : values.email && !validEmail(values.email) ? 'That contact email doesn’t look right.'
       : values.second_review === 'yes' && approvers.n < 2 ? 'Add a second person first, or no post could ever be approved.' : '';
@@ -322,6 +329,10 @@ admin.post('/team', async (req, res) => {
   res.send(await settingsPage(req, { link: await inviteLink(u.id) }));
 });
 admin.post('/team/:id/link', async (req, res) => res.send(await settingsPage(req, { link: await inviteLink(req.params.id) })));
+admin.post('/team/:id/approve', async (req, res) => {
+  await rows('UPDATE users SET approved = true, role = $2 WHERE id = $1 AND NOT approved', req.params.id, req.body.role === 'approver' ? 'approver' : 'writer');
+  res.redirect(303, '/admin/settings?done=letin');
+});
 admin.post('/team/:id/delete', async (req, res) => {
   if (Number(req.params.id) !== req.user.id) await rows('DELETE FROM users WHERE id = $1', req.params.id);
   res.redirect(303, '/admin/settings?done=removed');

@@ -1,7 +1,7 @@
 import express from 'express';
 import helmet from 'helmet';
 import { config } from './config.js';
-import { one, getSettings } from './db.js';
+import { getSettings } from './db.js';
 import { html } from './html.js';
 import { site, layout } from './public.js';
 import { admin } from './admin.js';
@@ -16,7 +16,7 @@ export function createApp() {
     referrerPolicy: { policy: 'strict-origin-when-cross-origin' }
   }));
   if (!config.launched) app.use((req, res, next) => { res.set('X-Robots-Tag', 'noindex'); next(); });
-  app.get('/healthz', async (req, res) => { await one('SELECT 1'); res.send('ok'); });
+  app.get('/healthz', (req, res) => res.send('ok'));
   app.use(express.static('public', { maxAge: config.production ? '1h' : 0 }));
   app.use(sameOrigin);
   app.use(express.urlencoded({ extended: false, limit: '300kb' }));

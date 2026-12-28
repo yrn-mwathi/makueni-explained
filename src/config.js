@@ -10,6 +10,5 @@ export const config = {
   siteUrl: (env.SITE_URL || env.RENDER_EXTERNAL_URL || `http://localhost:${env.PORT || 3000}`).replace(/\/$/, ''),
   // Until LAUNCHED=true the site shows a test notice and asks search engines to stay away.
   launched: env.LAUNCHED === 'true',
-  setupCode: env.SETUP_CODE || '',
   seedSamples: env.SEED_SAMPLES === 'true'
 };

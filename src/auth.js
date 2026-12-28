@@ -42,8 +42,8 @@ export async function endSession(req, res) {
 
 export async function requireUser(req, res, next) {
   const t = readCookie(req);
-  const user = t && await one(`SELECT u.id, u.name, u.email, u.role, s.csrf FROM sessions s JOIN users u ON u.id = s.user_id
-    WHERE s.token_hash = $1 AND s.expires_at > now()`, sha(t));
+  const user = t && await one(`SELECT u.id, u.name, u.email, u.role, s.csrf, (SELECT count(*)::int FROM users WHERE NOT approved) AS waiting FROM sessions s JOIN users u ON u.id = s.user_id
+    WHERE s.token_hash = $1 AND s.expires_at > now() AND u.approved`, sha(t));
   if (!user) return res.redirect(303, '/admin/login');
   req.user = user;
   if (req.method !== 'GET' && req.method !== 'HEAD' && !same(req.get('x-csrf') || req.body?._csrf || '', user.csrf)) {

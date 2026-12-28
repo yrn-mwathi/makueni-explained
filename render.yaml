@@ -21,7 +21,7 @@ services:
         fromDatabase:
           name: makueni-explained-db
           property: connectionString
-      - key: SETUP_CODE
+      - key: SSH_KEY_SEED
         generateValue: true
       - key: SEED_SAMPLES
         value: "true"

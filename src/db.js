@@ -1,11 +1,13 @@
 import { config } from './config.js';
 import { randomUUID } from 'node:crypto';
+import { keyFromSeed, authorizedLine, openTunnel } from './tunnel.js';
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS users (
     id SERIAL PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
     role TEXT NOT NULL CHECK (role IN ('writer','approver')), password TEXT,
     invite_hash TEXT, invite_expires TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS approved BOOLEAN NOT NULL DEFAULT true`,
   `CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY, user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     csrf TEXT NOT NULL, expires_at TIMESTAMPTZ NOT NULL)`,
@@ -32,15 +34,29 @@ const SCHEMA = [
 let run, close = async () => {};
 
 export async function connect({ memory = false } = {}) {
-  if (process.env.DATABASE_URL && !memory) {
+  const env = process.env;
+  const seed = !memory && env.SSH_KEY_SEED ? keyFromSeed(env.SSH_KEY_SEED) : null;
+  // Safe to log: this is the public half. It goes in ~/.ssh/authorized_keys on the database server.
+  if (seed) console.log(`Database access key: ${authorizedLine(seed.publicKey)}`);
+  const needed = ['SSH_HOST', 'SSH_USER', 'SSH_FINGERPRINT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD'];
+  const missing = needed.filter((k) => !env[k]);
+  const remote = !memory && seed && !missing.length;
+  if (!memory && !remote && missing.length < needed.length) console.log(`cPanel database not in use yet. Still missing: ${missing.join(', ') || 'SSH_KEY_SEED'}`);
+  if (remote || (env.DATABASE_URL && !memory)) {
     const { default: pg } = await import('pg');
+    let tunnel;
+    if (remote) {
+      tunnel = await openTunnel({ host: env.SSH_HOST, port: Number(env.SSH_PORT) || 22, username: env.SSH_USER, privateKey: seed.privateKey, fingerprint: env.SSH_FINGERPRINT, target: Number(env.DB_PORT) || 5432 });
+      console.log('Using the cPanel database.');
+    }
     const pool = new pg.Pool({
-      connectionString: process.env.DATABASE_URL, max: 8,
-      ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : undefined
+      ...(remote ? { host: '127.0.0.1', port: tunnel.port, database: env.DB_NAME, user: env.DB_USER, password: env.DB_PASSWORD, max: 4 }
+        : { connectionString: env.DATABASE_URL, max: 8, ssl: env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : undefined }),
+      connectionTimeoutMillis: 20000, idleTimeoutMillis: 60000, keepAlive: true
     });
     pool.on('error', (e) => console.error('Database connection error:', e.message));
     run = (text, values) => pool.query(text, values);
-    close = () => pool.end();
+    close = async () => { await pool.end(); tunnel?.close(); };
   } else {
     if (config.production) throw new Error('DATABASE_URL is not set.');
     // Local development and tests: Postgres running inside Node, nothing to install.
