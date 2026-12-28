@@ -24,4 +24,4 @@ services:
       - key: SSH_KEY_SEED
         generateValue: true
       - key: LAUNCHED
-        value: "false"
+        value: "true"
