@@ -1,8 +1,10 @@
 import { Router } from 'express';
 import { config } from './config.js';
-import { rows, one, getSettings } from './db.js';
+import { rows, one, getSettings, slugify } from './db.js';
 import { html, raw, date } from './html.js';
-import { render, minutes, firstLine } from './markdown.js';
+import { render, minutes, firstLine, firstPhoto, blocksIn } from './markdown.js';
+import { parseBlock } from './blocks.js';
+import { xlsx } from './xlsx.js';
 import { limit, token } from './auth.js';
 
 export const site = Router();
@@ -10,7 +12,7 @@ const PER_PAGE = 12;
 const card = (r) => ({ ...r.live, slug: r.slug, live_at: r.live_at, mins: minutes(r.live.body), summary: r.live.summary || firstLine(r.live.body) });
 const meta = (p) => html`${date(p.live_at)} · ${p.mins} min read`;
 
-export function layout({ title, description = config.tagline, path = '/', settings, body }) {
+export function layout({ title, description = config.tagline, path = '/', settings, body, photo }) {
   const full = title ? `${title} | ${config.name}` : config.name;
   return String(html`<!doctype html>
 <html lang="en">
@@ -25,7 +27,11 @@ ${config.launched ? '' : raw('<meta name="robots" content="noindex">')}
 <meta property="og:description" content="${description}">
 <meta property="og:url" content="${config.siteUrl}${path}">
 <meta property="og:site_name" content="${config.name}">
-<meta name="theme-color" content="#0064f0">
+<meta property="og:type" content="${photo === undefined ? 'website' : 'article'}">
+<meta property="og:image" content="${new URL(photo?.src || `/share.png?v=2`, config.siteUrl).href}">
+<meta property="og:image:alt" content="${photo?.alt || config.name}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#1d5248">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/site.css?v=${config.version}">
@@ -118,12 +124,12 @@ ${(page > 1 || found.length > PER_PAGE) && html`<nav class="pager" aria-label="P
 ${askBlock(settings, req.query.sent)}` }));
 });
 
-export function article(p) {
+export function article(p, { live = true } = {}) {
   const url = encodeURIComponent(`${config.siteUrl}/posts/${p.slug}`);
   return html`<article>
 <div class="wrap"><div class="hero"><div class="lead-meta">${p.topic} · ${meta(p)}</div><h1>${p.title}</h1></div></div>
 <div class="prose">
-${raw(render(p.body))}
+${raw(render(p.body, live ? { sheets: `/posts/${p.slug}/sheet` } : { preview: true }))}
 ${p.source && html`<p class="source">Figures: ${p.source}</p>`}
 <div class="row share"><strong>Share this post</strong>
 <a class="btn" href="https://wa.me/?text=${encodeURIComponent(p.title + ' ')}${url}">WhatsApp</a>
@@ -139,8 +145,18 @@ site.get('/posts/:slug', async (req, res, next) => {
   const p = card(row);
   const more = (await rows(`SELECT slug, live, live_at FROM posts WHERE live IS NOT NULL AND slug <> $1
     ORDER BY (live->>'topic' = $2) DESC, live_at DESC LIMIT 2`, p.slug, p.topic)).map(card);
-  res.send(layout({ title: p.title, description: p.summary, path: `/posts/${p.slug}`, settings: await getSettings(), body: html`${article(p)}
+  res.send(layout({ title: p.title, description: p.summary, photo: firstPhoto(p.body), path: `/posts/${p.slug}`, settings: await getSettings(), body: html`${article(p)}
 ${more.length > 0 && html`<section class="wrap next"><h2>Read next</h2><div class="next-grid">${more.map((m) => html`<a href="/posts/${m.slug}">${m.figure && html`<span class="figure">${m.figure}</span>`}<span>${m.title}</span></a>`)}</div></section>`}` }));
+});
+
+// Built from the published post each time, so it can only ever hold what readers already see.
+site.get('/posts/:slug/sheet/:file', async (req, res, next) => {
+  const n = Number(req.params.file.match(/^(\d{1,3})\.xlsx$/)?.[1]);
+  const row = n && await one('SELECT live FROM posts WHERE slug = $1 AND live IS NOT NULL', req.params.slug);
+  const found = row && blocksIn(row.live.body)[n - 1], b = found && parseBlock(found.text);
+  if (!b?.download) return next();
+  res.set({ 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'X-Robots-Tag': 'noindex' })
+    .attachment(`${slugify(b.title || row.live.title)}.xlsx`).send(xlsx(b.rows, b.title));
 });
 
 site.post('/questions', limit('question', 5, 15), async (req, res) => {

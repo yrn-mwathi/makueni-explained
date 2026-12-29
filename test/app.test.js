@@ -4,7 +4,8 @@ process.env.NOTIFY_EMAIL = 'owner@x.co';
 const { connect, disconnect, one, clearSamples } = await import('../src/db.js');
 const { seed } = await import('./samples.js');
 const { createApp } = await import('../src/app.js');
-const { render, chart } = await import('../src/markdown.js');
+const { render } = await import('../src/markdown.js');
+const { num } = await import('../src/blocks.js');
 
 let server, base;
 before(async () => {
@@ -40,7 +41,7 @@ test('public pages work and name the publisher', async () => {
   assert.match(home.text, /href="\/about">Published by Team Makueni</);
   assert.match((await visitor.req('/about')).text, /Team Makueni, part of the Philip Kaloki Campaign/);
   const post = await visitor.req('/posts/repair-before-drilling-why-water-comes-first');
-  assert.match(post.text, /<progress value="26" max="30">/);
+  assert.match(post.text, /<progress [^>]*value="26" max="30"/);
   assert.match(post.text, /Published by Team Makueni/);
   assert.doesNotMatch((await visitor.req('/?topic=Health')).text.split('id="posts"')[1], /Who gets the money/);
   assert.equal((await visitor.req('/posts/why-do-boreholes-stop-working')).status, 404);
@@ -58,7 +59,12 @@ test('every topic can be opened, even with no posts in it', async () => {
 test('unsafe content is cleaned', () => {
   const out = render('<script>x</script><img src=x onerror=alert(1)> [a](javascript:alert(1)) <a href="JaVaScRiPt:1">b</a>');
   assert.doesNotMatch(out, /<script|onerror|href="javascript/i);
-  assert.match(chart('T<b>\nA<i>: 5/10'), /A&lt;i&gt;/);
+  assert.match(render('```chart\nT<b>\nA<i>: 5/10\n```'), /T&lt;b&gt;[\s\S]*A&lt;i&gt;/);
+  for (const k of ['table', 'chart bar', 'chart column', 'chart line', 'chart pie']) {
+    const made = render('```' + k + '\nT"<b>\n| <img src=x onerror=1> | N"<b> |\n| <script>"x | 5 |\n| b | 6 |\n```');
+    assert.doesNotMatch(made, /<script|<img|<b>|""|undefined|NaN/, k);
+    assert.match(made, /&lt;script&gt;&quot;x/, k);
+  }
 });
 
 test('admin is closed; the first to register runs it and others wait', async () => {
@@ -143,6 +149,36 @@ test('one person can publish when second review is off', async () => {
   assert.equal((await boss.post(`/admin/posts/${id}`, { ...fields, title: 'Solo', source: '', rev: 1, action: 'publish' })).status, 400, 'source needed');
   await boss.post(`/admin/posts/${id}`, { ...fields, title: 'Solo', rev: 1, action: 'publish' });
   assert.equal((await visitor.req('/posts/solo')).status, 200);
+});
+
+test('tables and charts say what they mean', () => {
+  const values = { '1,200': 1200, 'KSh 1.5M': 1500000, '45%': 45, '26/30': 26, '(300)': -300, '-4': -4, '−2': -2, 'Ward 5': null, '12-15': null, '': null };
+  for (const [text, want] of Object.entries(values)) assert.equal(num(text)?.value ?? null, want, text);
+  const make = (kind, rows) => render('```chart ' + kind + '\nT\n' + rows.map((r) => `| ${r.join(' | ')} |`).join('\n') + '\n```', { preview: true });
+  assert.match(make('pie', [['A', 'B'], ['x', '40%'], ['y', '30%']]), /add up to 70%[\s\S]*/);
+  assert.match(make('pie', [['A', 'B'], ['x', '1'], ['y', '3']]), /<strong>75%/);
+  assert.match(make('bar', [['A', 'B'], ['x', '-1'], ['y', '3']]), /below zero/);
+  assert.match(make('column', [['A', '2022', '2023'], ['x', '1', '4'], ['y', '3', '2']]), /class="key"[\s\S]*2022[\s\S]*<svg/);
+  assert.match(make('line', [['A', 'B'], ['x', 'words'], ['y', 'more']]), /needs names/);
+  assert.match(render('```table\n| A | B |\n| a \\| b | 1 |\n```'), /a \| b/);
+});
+
+test('a shared link shows the first photo, and readers can download only what is published', async () => {
+  const id = '11111111-2222-3333-4444-555555555555';
+  const body = `Words\n\n![The dam](/media/${id})\n\n![Second](/media/x)\n\n\`\`\`table\nPumps\n| Ward | Working | Phone |\n| Nguu | 1,200 | 0712 |\nDownload: yes\n\`\`\`\n\n\`\`\`table\n| Ward |\n| Private |\n\`\`\``;
+  const made = (await boss.post('/admin/posts/new', { ...fields, title: 'With photo', body })).to.match(/posts\/(\d+)/)[1];
+  assert.equal((await visitor.req('/posts/with-photo/sheet/1.xlsx')).status, 404, 'nothing before it is published');
+  await boss.post(`/admin/posts/${made}`, { ...fields, title: 'With photo', body, rev: 1, action: 'publish' });
+  const page = (await visitor.req('/posts/with-photo')).text;
+  assert.match(page, new RegExp(`property="og:image" content="http[^"]+/media/${id}"`));
+  assert.match(page, /og:image:alt" content="The dam"/);
+  assert.match(page, /href="\/posts\/with-photo\/sheet\/1\.xlsx"/);
+  const file = await visitor.req('/posts/with-photo/sheet/1.xlsx');
+  assert.equal(file.status, 200);
+  assert.match(file.text, /^PK[\s\S]*<v>1200<\/v>[\s\S]*0712/);
+  assert.equal((await visitor.req('/posts/with-photo/sheet/2.xlsx')).status, 404, 'only when the writer allows it');
+  assert.match((await visitor.req('/')).text, /og:image" content="http[^"]+share\.png/);
+  assert.equal((await visitor.req('/admin/look', { a: 1 })).to, '/admin/login');
 });
 
 test('only real images are stored', async () => {

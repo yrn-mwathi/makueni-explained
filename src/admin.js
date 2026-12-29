@@ -4,14 +4,14 @@ import { config } from './config.js';
 import { rows, one, getSettings, setSetting, freeSlug } from './db.js';
 import { html, raw, date } from './html.js';
 import { article } from './public.js';
-import { minutes } from './markdown.js';
+import { minutes, render } from './markdown.js';
 import { limit, token, sha, same, hashPassword, checkPassword, startSession, endSession, requireUser, requireApprover, MIN_PASSWORD } from './auth.js';
 
 export const admin = Router();
 admin.use((req, res, next) => { res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }); next(); });
 
 const STATUS = { idea: 'Idea', draft: 'Draft', review: 'In review', approved: 'Approved', published: 'Published' };
-const FIELDS = { title: 160, topic: 40, figure: 12, caption: 140, summary: 240, body: 60000, source: 400 };
+const FIELDS = { title: 160, topic: 40, figure: 12, caption: 140, summary: 240, body: 200000, source: 400 };
 const NOTES = {
   saved: 'Saved.', sent: 'Sent for review.', approved: 'Approved. It is ready to publish.', back: 'Sent back to draft.',
   published: 'Published. It is live on the blog.', unpublished: 'Taken off the blog.', deleted: 'Deleted.', letin: 'They can sign in now.', removed: 'Removed.'
@@ -31,7 +31,7 @@ function shell(req, title, current, body) {
 <nav aria-label="Admin">${items.map(([n, h]) => html`<a href="${h}"${n === current && raw(' aria-current="page"')}>${n}${n === 'Settings' && req.user.waiting > 0 && ` (${req.user.waiting})`}</a>`)}</nav>
 <div class="side-foot"><a href="/">View the blog</a><form method="post" action="/admin/logout">${csrf(req.user)}<button class="plain">Sign out</button></form><div class="who">${req.user.name}</div></div></div>
 <main>${body}</main>
-<script src="/admin.js?v=${config.version}" defer></script>
+<script src="/sheets.js?v=${config.version}" defer></script><script src="/admin.js?v=${config.version}" defer></script>
 </body></html>`);
 }
 const gate = (title, body) => String(html`${head(title)}<body class="gate"><main><div class="gate-name">${config.name}</div><h1>${title}</h1>${body}</main></body></html>`);
@@ -118,6 +118,22 @@ const clean = (b) => {
   return p;
 };
 
+// One window for tables, charts and Excel sheets: the same rows can be shown either way.
+const dataWindow = html`<dialog id="data" aria-labelledby="data-h"><form method="dialog" id="data-form">
+<div class="top"><h2 id="data-h">Table or chart</h2><button type="button" class="btn line" data-close>Cancel</button></div>
+<fieldset class="kinds"><legend>Show as</legend>${[['table', 'Table'], ['bar', 'Bars'], ['column', 'Columns'], ['line', 'Line'], ['pie', 'Pie']].map(([v, n]) => html`<label><input type="radio" name="kind" value="${v}"><span>${n}</span></label>`)}</fieldset>
+<div class="from"><button type="button" class="btn line" id="sheet-open">Open an Excel or CSV file</button><input type="file" id="sheet-file" accept=".xlsx,.csv,.tsv,.xls,.xlsm" hidden>
+<div id="sheet-pick" hidden><label for="sheet-name">Sheet</label><select id="sheet-name"></select></div></div>
+<p class="fine" id="data-status" role="status"></p>
+<div><label for="data-title">Title</label><input id="data-title" maxlength="140" autocomplete="off"></div>
+<div><div class="as-label" id="grid-h">Rows</div><p class="fine">The top row is the headings. You can also copy cells in Excel and paste them here.</p><div class="cells" id="cells" role="group" aria-labelledby="grid-h"></div>
+<div class="row"><button type="button" class="btn line" id="add-row">Add a row</button><button type="button" class="btn line" id="add-col">Add a column</button></div></div>
+<label class="tick"><input type="checkbox" id="data-get"> Let readers download these rows as Excel</label>
+<div class="hint"><strong>Everyone can see these rows once the post is published</strong><p>Take out phone numbers, ID numbers and private people’s names first.</p></div>
+<div><div class="as-label">How it will look</div><div class="prose" id="data-look" aria-live="polite"></div></div>
+<div class="row"><button class="btn" id="data-put">Put it in the post</button></div>
+</form></dialog>`;
+
 function editor(req, p, settings, error) {
   const approver = req.user.role === 'approver', second = settings.second_review === 'yes';
   const own = second && p.edited_by === req.user.id;
@@ -137,8 +153,8 @@ function editor(req, p, settings, error) {
 <div><label for="caption">What the figure means</label><input id="caption" name="caption" value="${p.caption}" maxlength="140"></div>
 <div><label for="summary">Summary for the home page</label><textarea id="summary" name="summary" rows="2" maxlength="240">${p.summary}</textarea></div>
 <div><label for="body">Post</label><div class="box"><div class="tools" role="group" aria-label="Formatting" hidden>
-${['Bold', 'Heading', 'List', 'Link', 'Photo', 'Chart'].map((t) => html`<button type="button" data-tool="${t.toLowerCase()}">${t}</button>`)}<input type="file" id="photo" accept="image/*" hidden></div>
-<textarea id="body" name="body" rows="18">${raw('\n')}${p.body}</textarea></div><p class="fine" id="tool-status" role="status"></p></div>
+${['Bold', 'Heading', 'List', 'Link', 'Photo', 'Table', 'Chart', 'Excel'].map((t) => html`<button type="button" data-tool="${t.toLowerCase()}">${t}</button>`)}<input type="file" id="photo" accept="image/*" hidden></div>
+<textarea id="body" name="body" rows="18">${raw('\n')}${p.body}</textarea></div><p class="fine" id="tool-status" role="status"></p><p class="fine">The first photo is what people see when the link is shared on WhatsApp. To change a table or chart, click inside it and press Table or Chart.</p></div>
 <div><label for="source">Source of the figures</label><input id="source" name="source" value="${p.source}" maxlength="400"><p class="fine">Shown at the end of the post. A post can’t be published without it.</p></div>
 </div>
 <aside aria-label="Publish">
@@ -161,6 +177,7 @@ ${p.edited_name && html`<p class="fine">Last changed by ${p.edited_name}, ${date
 <div class="tile"><div class="figure" id="pv-figure">${p.figure}</div><div class="caption" id="pv-caption">${p.caption}</div></div>
 <div class="topic" id="pv-topic">${p.topic}</div><div class="pv-title" id="pv-title">${p.title}</div>
 </aside></form>
+${dataWindow}
 ${p.id && approver && html`<div class="danger">${p.live && html`<form method="post" action="/admin/posts/${p.id}/unpublish" data-confirm="Take this post off the blog?">${csrf(req.user)}<button class="btn line">Take off the blog</button></form>`}
 <form method="post" action="/admin/posts/${p.id}/delete" data-confirm="Delete this post for good? This can’t be undone.">${csrf(req.user)}<button class="btn line">Delete post</button></form></div>`}`);
 }
@@ -185,7 +202,7 @@ admin.get('/posts/:id', async (req, res) => {
 admin.get('/posts/:id/preview', async (req, res) => {
   const p = await getPost(req.params.id);
   if (!p) return res.status(404).send('Post not found.');
-  res.send(String(html`${head('Preview')}<body><p class="notice">Preview. Readers can’t see this page.</p><main>${article({ ...p, live_at: p.live_at || new Date(), mins: minutes(p.body) })}</main></body></html>`));
+  res.send(String(html`${head('Preview')}<body><p class="notice">Preview. Readers can’t see this page.</p><main>${article({ ...p, live_at: p.live_at || new Date(), mins: minutes(p.body) }, { live: false })}</main></body></html>`));
 });
 
 // One form saves the text and moves the post along, so nobody approves or publishes text they are not looking at.
@@ -239,6 +256,8 @@ admin.post('/posts/:id/delete', requireApprover, async (req, res) => {
   await rows('DELETE FROM posts WHERE id = $1', req.params.id);
   res.redirect(303, '/admin?done=deleted');
 });
+
+admin.post('/look', express.text({ type: 'text/plain', limit: '300kb' }), (req, res) => res.send(render(String(req.body || ''), { preview: true })));
 
 const KIND = (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? 'image/jpeg' : b.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) ? 'image/png'
   : b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP' ? 'image/webp' : '';

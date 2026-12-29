@@ -19,7 +19,7 @@ export function createApp() {
   app.get('/healthz', (req, res) => res.send('ok'));
   app.use(express.static('public', { maxAge: config.production ? '1h' : 0 }));
   app.use(sameOrigin);
-  app.use(express.urlencoded({ extended: false, limit: '300kb' }));
+  app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.use('/admin', admin);
   app.use(site);
   app.use(async (req, res) => {
